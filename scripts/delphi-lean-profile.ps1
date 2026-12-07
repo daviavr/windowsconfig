@@ -3,8 +3,13 @@
 # package-loading part of IDE startup.
 #
 # The lean profile is a copy of the normal one, started with:
-#     bds.exe -pDelphi -np -rBDSLean
+#     bds.exe -pDelphi -np -ns -rBDSLean
+# (-np: no welcome page, -ns: no splash screen)
 # The normal profile (HKCU\Software\Embarcadero\BDS) is only read, never changed.
+#
+# Besides the packages, the lean profile's debugger loads symbol tables only
+# for the program being debugged, not for every DLL it loads. The projects do
+# not use runtime packages, so all of their debug info is in the exe.
 #
 # Re-running this script throws the lean profile away and copies the normal one
 # again, so run it after changing IDE settings in the normal profile.
@@ -37,7 +42,9 @@ $IdePackages = @(
     'profiledeployide', 'profilemgride',
     'delphifmxmobile', 'delphifmxide',
     'tgide', 'DataExplorerIDE', 'htmide', 'mlcc', 'iteidew32',
-    'unittestide', 'tlbview', 'asmview'
+    'unittestide', 'tlbview', 'asmview',
+    # To-Do List: scans every unit of the project for TODO comments on open
+    'todoide'
 )
 
 # Design-time packages (Known Packages): component sets not present in any form
@@ -61,7 +68,12 @@ $DesignPackages = @(
     'dclFMXtee9', 'dcltee9',
     # IDE git integration (menus/history; git itself is used from the shell),
     # data-aware component designers and gesture components.
-    'gitide', 'dcldb', 'dclvcldb', 'dcltouch'
+    'gitide', 'dcldb', 'dclvcldb', 'dcltouch',
+    # Office automation, WebBroker (and its wizards), Samples (TSpinEdit) and
+    # TWebBrowser: only demo forms and ICS's OAuth form under deps/ use them,
+    # and a design package is needed to open a form in the designer, not to
+    # compile it. dclact stays: DUnitX's GUI logger form uses TActionManager.
+    'dcloffice2k', 'dclofficexp', 'dclnet', 'dclnetwiz', 'dclsmp', 'dclie'
 )
 
 function Remove-LeanProfile {
@@ -109,12 +121,18 @@ $ide  = Disable-Packages "$root\Known IDE Packages"        "$root\Disabled IDE P
 $ide += Disable-Packages "$root\Known IDE Packages\Delphi" "$root\Disabled IDE Packages\Delphi" $IdePackages
 $dsn  = Disable-Packages "$root\Known Packages"            "$root\Disabled Packages"            $DesignPackages
 
+# Debugger: symbol tables for the debugged program only (Tools > Options >
+# Debugger Options > Embarcadero Debuggers > Symbol Tables).
+New-Item "$root\Debugging" -Force -ErrorAction SilentlyContinue | Out-Null
+Set-ItemProperty "$root\Debugging" -Name 'LoadAllSymbols'         -Value '0' -Type String
+Set-ItemProperty "$root\Debugging" -Name 'LoadUnspecifiedSymbols' -Value '0' -Type String
+
 $lnk = (New-Object -ComObject WScript.Shell).CreateShortcut($shortcut)
 $lnk.TargetPath = $Bds
-$lnk.Arguments = "-pDelphi -np -r$ProfileName"
+$lnk.Arguments = "-pDelphi -np -ns -r$ProfileName"
 $lnk.WorkingDirectory = Split-Path $Bds
 $lnk.Description = 'Delphi 10.3 with unused packages disabled'
 $lnk.Save()
 
 "Lean profile '$ProfileName' built: $ide IDE packages and $dsn design packages disabled."
-"Start it with: `"$Bds`" -pDelphi -np -r$ProfileName   (or the 'Delphi 10.3 Lean' Start Menu entry)"
+"Start it with: `"$Bds`" -pDelphi -np -ns -r$ProfileName   (or the 'Delphi 10.3 Lean' Start Menu entry)"
