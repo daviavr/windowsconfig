@@ -5,13 +5,6 @@
 # out while you were in another window). Anything that runs per keystroke or per
 # prompt must be pure zsh. See ~/.zshenv for the /etc/profile replacement.
 
-# ---------------------------------------------------------------- p10k instant prompt
-# Draws the cached prompt right away, so the tab is usable while the rest of this file
-# loads. Must stay at the top; nothing below may print to the console or ask for input.
-if [[ -r ${XDG_CACHE_HOME:-$HOME/.cache}/p10k-instant-prompt-${(%):-%n}.zsh ]]; then
-  source ${XDG_CACHE_HOME:-$HOME/.cache}/p10k-instant-prompt-${(%):-%n}.zsh
-fi
-
 # ---------------------------------------------------------------- avoid forks in plugins
 # p10k decides whether this is an SSH session with `who -m` (fork + exec, and a scan of
 # every PATH directory to find `who`) on every start: 100-300 ms. It skips that when
