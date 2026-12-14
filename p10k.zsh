@@ -28,26 +28,40 @@
 [[ ! -o 'no_brace_expand' ]] || p10k_config_opts+=('no_brace_expand')
 'builtin' 'setopt' 'no_aliases' 'no_sh_glob' 'brace_expand'
 
-# Current Git branch without running git.exe: walk up to the nearest .git and read
-# HEAD with zsh builtins only. The old $(git branch --show-current) cost a fork plus
-# a Windows process launch on every single prompt.
+# Current Git branch without running git.exe: find the nearest .git and read HEAD with
+# zsh builtins only. The old $(git branch --show-current) cost a fork plus a Windows
+# process launch on every single prompt.
+# The .git lookup is done once per directory: a stat that misses costs ~0.8 ms here, so
+# walking from ~ up to / cost ~6 ms on every prompt. HEAD is still read on every prompt,
+# so a checkout shows at once. A command line that mentions git (init, clone, worktree,
+# rm -rf .git...) makes the next prompt look again.
+typeset -g _my_git_dir _my_git_dir_pwd
+function _my_git_dir_reset() { if [[ ${3:-$1} == *git* ]]; then _my_git_dir_pwd=; fi }
+autoload -Uz add-zsh-hook && add-zsh-hook preexec _my_git_dir_reset
+
 function prompt_my_git_branch() {
   emulate -L zsh
-  local dir=$PWD gitdir head
-  while true; do
-    if [[ -d $dir/.git ]]; then
-      gitdir=$dir/.git
-      break
-    elif [[ -f $dir/.git ]]; then                     # worktree/submodule: .git is a file
-      IFS= read -r gitdir <$dir/.git || [[ -n $gitdir ]] || return
-      gitdir=${gitdir#gitdir: }
-      [[ $gitdir == (/|[A-Za-z]:)* ]] || gitdir=$dir/$gitdir
-      break
-    fi
-    [[ $dir == / ]] && return
-    dir=${dir:h}
-  done
-  IFS= read -r head 2>/dev/null <$gitdir/HEAD || [[ -n $head ]] || return
+  if [[ $_my_git_dir_pwd != $PWD ]]; then
+    local dir=$PWD gitdir=
+    while true; do
+      if [[ -e $dir/.git ]]; then                     # one stat per level; -d only on a hit
+        if [[ -d $dir/.git ]]; then
+          gitdir=$dir/.git
+        else                                          # worktree/submodule: .git is a file
+          IFS= read -r gitdir <$dir/.git
+          gitdir=${gitdir#gitdir: }
+          [[ -z $gitdir || $gitdir == (/|[A-Za-z]:)* ]] || gitdir=$dir/$gitdir
+        fi
+        break
+      fi
+      [[ $dir == / ]] && break
+      dir=${dir:h}
+    done
+    _my_git_dir=$gitdir _my_git_dir_pwd=$PWD
+  fi
+  [[ -n $_my_git_dir ]] || return
+  local head
+  IFS= read -r head 2>/dev/null <$_my_git_dir/HEAD || [[ -n $head ]] || return
   # Detached HEAD shows nothing, exactly like `git branch --show-current`.
   [[ $head == 'ref: refs/heads/'* ]] || return
   head=${head#ref: refs/heads/}

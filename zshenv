@@ -10,7 +10,8 @@
 # Only the default MSYSTEM=MSYS, MSYS2_PATH_TYPE=inherit setup is reproduced. Anything
 # else falls back to the real /etc/profile. After a PortableGit upgrade, compare
 #   zsh -l -c env | sort      vs      zsh -o global_rcs -l -c env | sort
-# to make sure /etc/profile hasn't gained anything new.
+# to make sure /etc/profile hasn't gained anything new. PATH and LANG differ from it on
+# purpose (see the comments below).
 
 unsetopt global_rcs
 
@@ -27,7 +28,10 @@ if [[ -o login ]]; then
 
       # /etc/profile
       export ORIGINAL_PATH=${ORIGINAL_PATH:-$PATH}
-      PATH=/usr/local/bin:/usr/bin:/bin:/opt/bin${ORIGINAL_PATH:+:$ORIGINAL_PATH}
+      # /etc/profile puts /usr/local/bin:/usr/bin:/bin:/opt/bin here. In PortableGit /bin is
+      # /usr/bin and the other two don't exist, so all three only cost a stat on every
+      # command lookup that misses.
+      PATH=/usr/bin${ORIGINAL_PATH:+:$ORIGINAL_PATH}
       export MANPATH=/usr/local/man:/usr/share/man:/usr/man:/share/man
       export INFOPATH=/usr/local/info:/usr/share/info:/usr/info:/share/info
       export PKG_CONFIG_PATH=/usr/lib/pkgconfig:/usr/share/pkgconfig:/lib/pkgconfig
@@ -44,10 +48,18 @@ if [[ -o login ]]; then
                /usr/lib/perl5/vendor_perl/bin /usr/bin/core_perl; do
         [[ -d $d ]] && PATH+=:$d
       done
+
+      # Not from /etc/profile. Git\cmd\git.exe, which the Windows PATH provides, is a launcher
+      # that starts ucrt64\bin\git.exe as a second process: ~26 ms on every git command. Put
+      # git.exe's own folder right before it. git needs that folder on PATH anyway, to find
+      # git-credential-manager.exe.
+      local gitcmd='/c/Program Files/Git/cmd'
+      (( ${path[(Ie)$gitcmd]} )) && path[${path[(Ie)$gitcmd]}]=('/c/Program Files/Git/ucrt64/bin' $gitcmd)
       export PATH
 
-      # /etc/profile.d/lang.sh (Windows normally provides LANG, so this never forks)
-      [[ -n ${LC_ALL:-${LC_CTYPE:-$LANG}} ]] || export LANG=$(/usr/bin/locale -uU)
+      # /etc/profile.d/lang.sh would run `locale -uU` (a fork + exec, ~60 ms per new tab)
+      # because Windows doesn't set LANG. This is what it prints for this Windows locale.
+      [[ -n ${LC_ALL:-${LC_CTYPE:-$LANG}} ]] || export LANG=pt_BR.UTF-8
     }
   fi
 fi

@@ -1,0 +1,41 @@
+#compdef nelojira
+
+# Replaces the script `nelojira --show-completion zsh` prints. That one started nelojira
+# on every Tab through `env` and nelojira.exe (pip's launcher, which starts python.exe):
+# 1.5-3 s here, three times over when nothing matched, as zsh retries the whole completion
+# for each matcher-list entry. It also completed nothing on a shell's first Tab, which
+# only defined its function.
+#
+# nelojira's answer depends only on the words before the cursor (zsh itself matches the
+# word being typed), so each answer is asked for once per shell, starting python.exe
+# directly, and kept. After changing nelojira's commands or options, open a new shell
+# (or run `unset _nelojira_answers`).
+
+typeset -gA _nelojira_answers
+local cur=${words[CURRENT]} word=
+if [[ $cur == *=* ]]; then
+  word=$cur          # --option=value: nelojira completes the value
+elif [[ $cur == -* ]]; then
+  word=-             # option names
+fi
+local args="${words[1,CURRENT-1]} $word" out
+if (( $+_nelojira_answers[$args] )); then
+  out=$_nelojira_answers[$args]
+else
+  # python.exe sits next to the Scripts folder that holds nelojira.exe.
+  local py=${commands[nelojira]:h:h}/python.exe
+  if [[ -x $py ]]; then
+    out=$(_TYPER_COMPLETE_ARGS=$args _NELOJIRA_COMPLETE=complete_zsh PYTHONIOENCODING=utf-8 \
+          $py -c 'import sys; sys.argv[0] = "nelojira"; from nelojira.cli import main; main()' 2>/dev/null)
+  fi
+  if [[ -z $out ]]; then   # no python.exe there, or a new entry point: through the launcher
+    out=$(_TYPER_COMPLETE_ARGS=$args _NELOJIRA_COMPLETE=complete_zsh PYTHONIOENCODING=utf-8 \
+          nelojira 2>/dev/null)
+  fi
+  [[ -n $out ]] && _nelojira_answers[$args]=$out
+fi
+eval ${=out} && return
+# Nothing in the list fits what was typed: nelojira answers files then, so do the same
+# (that also gets zsh's "no matches" message shown).
+[[ $out == _files ]] && return 1
+_files
